@@ -252,3 +252,23 @@ test("legacy workspace and simulator inputs keep their separate meanings", async
   assert.equal(calls.find(([kind]) => kind === "create")[1].spec.snapshot.key, "workspace");
   assert.equal(new URL(outputs["preview-url"]).searchParams.get("snapshot-key"), "app-{user}");
 });
+
+test("a macosx build previews on a Mac: its own asset and a link with no model", async () => {
+  inputs.sdk = "macosx";
+  inputs.env = "API_URL=https://staging.example";
+  await runMain();
+  assert.equal(outputs["asset-name"], "preview/org/app/pr-42-macos");
+  const url = new URL(outputs["preview-url"]);
+  assert.equal(url.searchParams.get("platform"), "macos");
+  assert.equal(url.searchParams.has("model"), false);
+  assert.deepEqual(url.searchParams.getAll("env"), ["API_URL=https://staging.example"]);
+  assert.equal(calls.find(([kind]) => kind === "create")[1].metadata.labels.github_platform, "macos");
+});
+
+test("a macOS preview refuses what a Mac cannot take before creating a sandbox", async () => {
+  inputs.sdk = "macosx";
+  inputs["open-url"] = "myapp://home";
+  inputs["simulator-snapshot-key"] = "app";
+  await assert.rejects(runMain(), /open-url, simulator-snapshot-key does not apply to a macOS preview/);
+  assert.equal(calls.some(([kind]) => kind === "create"), false);
+});

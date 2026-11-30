@@ -20,7 +20,6 @@ import { getSnapshotConfig, restoreSnapshot, deleteWithSnapshot } from "./snapsh
 
 const IS_POST_RUN_STATE = "is-post-run";
 const CLEANUP_LABEL_SELECTOR_STATE = "cleanup-label-selector";
-const platform = "ios";
 const supportedPreviewModels = ["iphone", "iphone-duo", "ipad"] as const;
 
 type PreviewModel = (typeof supportedPreviewModels)[number];
@@ -97,6 +96,27 @@ function getSimulatorSnapshotKey(): string | undefined {
   return value;
 }
 
+/**
+ * What the preview runs on: a Mac for a macosx build, which a macOS instance installs, and an iOS
+ * simulator for every other SDK.
+ */
+export function getPreviewPlatform(sdk: string): "ios" | "macos" {
+  return sdk.trim().toLowerCase() === "macosx" ? "macos" : "ios";
+}
+
+/**
+ * Inputs a Mac preview cannot take: nothing in the guest opens a URL, a simulator snapshot holds
+ * a simulator's state, and the Bazel path uploads simulator builds.
+ */
+export function macosUnsupportedInputs(inputs: { openUrl: string; simulatorSnapshot?: string; model: string; bazel: boolean }): string[] {
+  return [
+    ...(inputs.openUrl.trim() ? ["open-url"] : []),
+    ...(inputs.simulatorSnapshot ? ["simulator-snapshot-key"] : []),
+    ...(inputs.model.trim() && inputs.model.trim().toLowerCase() !== "iphone" ? ["model"] : []),
+    ...(inputs.bazel ? ["a Bazel workspace"] : []),
+  ];
+}
+
 function getPreviewModel(): PreviewModel {
   const model = (core.getInput("model") || "iphone").trim().toLowerCase();
   if (supportedPreviewModels.includes(model as PreviewModel)) {
@@ -131,7 +151,7 @@ function getBuildSettings(): Record<string, string> | undefined {
   return settings;
 }
 
-function getPreviewLabels(owner: string, repo: string, prNumber: number): Record<string, string> {
+function getPreviewLabels(owner: string, repo: string, prNumber: number, platform: string): Record<string, string> {
   return {
     managed_by: "ios-preview-action",
     github_owner: owner,
@@ -282,7 +302,8 @@ export async function runMain(): Promise<void> {
   const prNumber = pr.number;
   const sha = pr.head.sha;
   const action = payload.action;
-  const labels = getPreviewLabels(owner, repo, prNumber);
+  const platform = getPreviewPlatform(core.getInput("sdk"));
+  const labels = getPreviewLabels(owner, repo, prNumber, platform);
   if (action !== "closed") {
     labels.github_run_id = String(github.context.runId);
     labels.github_run_attempt = String(github.context.runAttempt);
@@ -358,6 +379,18 @@ export async function runMain(): Promise<void> {
   // the instance, so nothing is synced and xcodebuild inputs don't apply.
   const workspaceRoot = resolve(projectPath);
   const bazelMode = isBazelWorkspaceRoot(workspaceRoot);
+  if (platform === "macos") {
+    const unsupported = macosUnsupportedInputs({
+      openUrl: core.getInput("open-url"),
+      simulatorSnapshot: simulatorSnapshotKey,
+      model: core.getInput("model"),
+      bazel: bazelMode,
+    });
+    if (unsupported.length > 0) {
+      core.setFailed(`${unsupported.join(", ")} does not apply to a macOS preview (sdk: macosx).`);
+      return;
+    }
+  }
   const bazelTarget = getOptionalInput("bazel-target");
   let resolvedBazelTarget: string | undefined;
   if (bazelTarget && !bazelMode) {
@@ -457,7 +490,7 @@ export async function runMain(): Promise<void> {
     await cleanupXcodeInstances(client, labelSelector);
   }
 
-  const previewUrl = buildPreviewUrl(consoleUrl, assetName, previewModel, {
+  const previewUrl = buildPreviewUrl(consoleUrl, assetName, platform === "macos" ? "macos" : previewModel, {
     env: core.getInput("env", { trimWhitespace: false }),
     openUrl: core.getInput("open-url"),
     tunnel,

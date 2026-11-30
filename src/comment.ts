@@ -7,6 +7,7 @@ function marker(platform: string): string {
 const platformLabel: Record<string, string> = {
   ios: "iOS",
   android: "Android",
+  macos: "macOS",
 };
 
 function buildComment(platform: string, sha: string, previewUrl: string): string {

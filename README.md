@@ -47,6 +47,22 @@ with:
   api-key: ${{ secrets.LIM_API_KEY }}
 ```
 
+## Preview a Mac app
+
+Set `sdk: macosx` to build a Mac app and post a macOS preview. The link starts a macOS instance that installs the app into `~/Applications` and opens it, with the `env` variables you set. Its comment row says macOS, so a repository can post an iOS and a Mac preview on the same pull request from two steps:
+
+```yaml
+with:
+  project-path: .
+  scheme: MyMacApp
+  sdk: macosx
+  env: |
+    API_URL=https://staging.example.com
+  api-key: ${{ secrets.LIM_API_KEY }}
+```
+
+A Mac preview takes no `model`, `open-url` or `simulator-snapshot-key`, and does not build Bazel workspaces.
+
 ## Keep simulator state between previews
 
 Set `simulator-snapshot-key` to restore installed apps, their data, keychain, and
@@ -223,7 +239,7 @@ concurrency:
 | `project` | No | | Path to the iOS project file to build. |
 | `workspace` | No | | Path to the iOS workspace file to build. |
 | `scheme` | No | | The scheme to build. |
-| `sdk` | No | `iphonesimulator` | The SDK to build. |
+| `sdk` | No | `iphonesimulator` | The SDK to build. `macosx` posts a Mac preview; see [Preview a Mac app](#preview-a-mac-app). |
 | `model` | No | `iphone` | The iOS simulator model to use for previews. Supported values: `iphone`, `iphone-duo` or `ipad`. |
 | `env` | No | | Newline-delimited `KEY=VALUE` app environment variables, included in the preview URL. |
 | `open-url` | No | | URL or app deep link to open after the preview app launches. |
