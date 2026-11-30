@@ -1,5 +1,5 @@
 name: 'Preview Links on PRs for iOS apps'
-description: 'Build iOS apps on Limrun Xcode and post preview links on pull requests'
+description: 'Build iOS and Mac apps on Limrun Xcode and post preview links on pull requests'
 inputs:
   project-path:
     description: 'Path to the iOS project directory to sync to the Xcode instance. Default is the repository root. A Bazel workspace root here (MODULE.bazel / WORKSPACE) is built with remote build execution instead of xcodebuild; that needs bazelisk on the runner.'
@@ -22,7 +22,7 @@ inputs:
     required: false
     default: ''
   sdk:
-    description: 'The SDK to build. Default is "iphonesimulator".'
+    description: 'The SDK to build. Default is "iphonesimulator". Set "macosx" to build a Mac app and preview it on a macOS instance, which installs the app and opens it with env; a Mac preview takes no model, open-url or simulator-snapshot-key, and no Bazel workspace.'
     required: false
     default: 'iphonesimulator'
   model:

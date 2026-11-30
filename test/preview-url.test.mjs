@@ -83,3 +83,10 @@ test("a {user} placeholder survives the link so the console can expand it", () =
   assert.ok(link.includes("snapshot-key=myapp-%7Buser%7D"), link);
   assert.equal(new URL(link).searchParams.get("snapshot-key"), "myapp-{user}");
 });
+
+test("a Mac preview names the platform and no model", () => {
+  const url = new URL(buildPreviewUrl("https://console.limrun.com", "preview/org/app/pr-42-macos", "macos", { env: "A=1" }));
+  assert.deepEqual([...url.searchParams.entries()], [
+    ["asset", "preview/org/app/pr-42-macos"], ["platform", "macos"], ["env", "A=1"],
+  ]);
+});

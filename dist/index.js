@@ -100681,6 +100681,7 @@ function marker(platform) {
 const platformLabel = {
     ios: "iOS",
     android: "Android",
+    macos: "macOS",
 };
 function buildComment(platform, sha, previewUrl) {
     return [
@@ -100835,12 +100836,18 @@ async function attachMediaToPullRequest(token, owner, repo, prNumber, attachment
 }
 
 ;// CONCATENATED MODULE: ./src/preview-url.ts
+// A Mac preview names the platform instead of a simulator model: a macOS instance has no model.
 function buildPreviewUrl(consoleUrl, assetName, model, options = {}) {
     const baseUrl = consoleUrl.endsWith("/") ? consoleUrl : `${consoleUrl}/`;
     const url = new URL("preview", baseUrl);
     url.searchParams.set("asset", assetName);
-    url.searchParams.set("platform", "ios");
-    url.searchParams.set("model", model);
+    if (model === "macos") {
+        url.searchParams.set("platform", "macos");
+    }
+    else {
+        url.searchParams.set("platform", "ios");
+        url.searchParams.set("model", model);
+    }
     for (const entry of (options.env ?? "").split(/\r?\n/)) {
         if (entry.trim()) {
             url.searchParams.append("env", entry);
@@ -100946,7 +100953,6 @@ async function deleteWithSnapshot(client, id, publish) {
 
 const IS_POST_RUN_STATE = "is-post-run";
 const CLEANUP_LABEL_SELECTOR_STATE = "cleanup-label-selector";
-const run_platform = "ios";
 const supportedPreviewModels = ["iphone", "iphone-duo", "ipad"];
 function getOptionalInput(name) {
     return getInput(name) || undefined;
@@ -101012,6 +101018,25 @@ function getSimulatorSnapshotKey() {
     }
     return value;
 }
+/**
+ * What the preview runs on: a Mac for a macosx build, which a macOS instance installs, and an iOS
+ * simulator for every other SDK.
+ */
+function getPreviewPlatform(sdk) {
+    return sdk.trim().toLowerCase() === "macosx" ? "macos" : "ios";
+}
+/**
+ * Inputs a Mac preview cannot take: nothing in the guest opens a URL, a simulator snapshot holds
+ * a simulator's state, and the Bazel path uploads simulator builds.
+ */
+function macosUnsupportedInputs(inputs) {
+    return [
+        ...(inputs.openUrl.trim() ? ["open-url"] : []),
+        ...(inputs.simulatorSnapshot ? ["simulator-snapshot-key"] : []),
+        ...(inputs.model.trim() && inputs.model.trim().toLowerCase() !== "iphone" ? ["model"] : []),
+        ...(inputs.bazel ? ["a Bazel workspace"] : []),
+    ];
+}
 function getPreviewModel() {
     const model = (getInput("model") || "iphone").trim().toLowerCase();
     if (supportedPreviewModels.includes(model)) {
@@ -101044,13 +101069,13 @@ function getBuildSettings() {
     }
     return settings;
 }
-function getPreviewLabels(owner, repo, prNumber) {
+function getPreviewLabels(owner, repo, prNumber, platform) {
     return {
         managed_by: "ios-preview-action",
         github_owner: owner,
         github_repo: repo,
         github_pr: String(prNumber),
-        github_platform: run_platform,
+        github_platform: platform,
     };
 }
 function toLabelSelector(labels) {
@@ -101175,13 +101200,14 @@ async function runMain() {
     const prNumber = pr.number;
     const sha = pr.head.sha;
     const action = payload.action;
-    const labels = getPreviewLabels(owner, repo, prNumber);
+    const platform = getPreviewPlatform(getInput("sdk"));
+    const labels = getPreviewLabels(owner, repo, prNumber, platform);
     if (action !== "closed") {
         labels.github_run_id = String(github_context.runId);
         labels.github_run_attempt = String(github_context.runAttempt);
     }
     const labelSelector = toLabelSelector(labels);
-    const assetName = `preview/${owner}/${repo}/pr-${prNumber}-${run_platform}`;
+    const assetName = `preview/${owner}/${repo}/pr-${prNumber}-${platform}`;
     if (assetName.includes("..")) {
         setFailed("Asset name must not contain '..'");
         return;
@@ -101198,7 +101224,7 @@ async function runMain() {
             }
             if (ghToken) {
                 try {
-                    await updateCommentClosed(ghToken, owner, repo, prNumber, run_platform);
+                    await updateCommentClosed(ghToken, owner, repo, prNumber, platform);
                 }
                 catch (err) {
                     warning(`Failed to update comment: ${err}`);
@@ -101244,6 +101270,18 @@ async function runMain() {
     // the instance, so nothing is synced and xcodebuild inputs don't apply.
     const workspaceRoot = (0,external_path_.resolve)(projectPath);
     const bazelMode = isBazelWorkspaceRoot(workspaceRoot);
+    if (platform === "macos") {
+        const unsupported = macosUnsupportedInputs({
+            openUrl: getInput("open-url"),
+            simulatorSnapshot: simulatorSnapshotKey,
+            model: getInput("model"),
+            bazel: bazelMode,
+        });
+        if (unsupported.length > 0) {
+            setFailed(`${unsupported.join(", ")} does not apply to a macOS preview (sdk: macosx).`);
+            return;
+        }
+    }
     const bazelTarget = getOptionalInput("bazel-target");
     let resolvedBazelTarget;
     if (bazelTarget && !bazelMode) {
@@ -101333,7 +101371,7 @@ async function runMain() {
     finally {
         await cleanupXcodeInstances(client, labelSelector);
     }
-    const previewUrl = buildPreviewUrl(consoleUrl, assetName, previewModel, {
+    const previewUrl = buildPreviewUrl(consoleUrl, assetName, platform === "macos" ? "macos" : previewModel, {
         env: getInput("env", { trimWhitespace: false }),
         openUrl: getInput("open-url"),
         tunnel,
@@ -101344,7 +101382,7 @@ async function runMain() {
     setOutput("asset-name", assetName);
     if (ghToken) {
         try {
-            await postOrUpdateComment(ghToken, owner, repo, prNumber, run_platform, sha, previewUrl);
+            await postOrUpdateComment(ghToken, owner, repo, prNumber, platform, sha, previewUrl);
             info("PR comment posted.");
         }
         catch (err) {

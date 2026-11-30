@@ -1,14 +1,19 @@
+// A Mac preview names the platform instead of a simulator model: a macOS instance has no model.
 export function buildPreviewUrl(
   consoleUrl: string,
   assetName: string,
-  model: "iphone" | "iphone-duo" | "ipad",
+  model: "iphone" | "iphone-duo" | "ipad" | "macos",
   options: { env?: string; openUrl?: string; tunnel?: string; simulatorSnapshot?: string } = {}
 ): string {
   const baseUrl = consoleUrl.endsWith("/") ? consoleUrl : `${consoleUrl}/`;
   const url = new URL("preview", baseUrl);
   url.searchParams.set("asset", assetName);
-  url.searchParams.set("platform", "ios");
-  url.searchParams.set("model", model);
+  if (model === "macos") {
+    url.searchParams.set("platform", "macos");
+  } else {
+    url.searchParams.set("platform", "ios");
+    url.searchParams.set("model", model);
+  }
   for (const entry of (options.env ?? "").split(/\r?\n/)) {
     if (entry.trim()) {
       url.searchParams.append("env", entry);
