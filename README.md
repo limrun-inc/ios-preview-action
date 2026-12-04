@@ -1,3 +1,5 @@
+![Limrun iOS preview action](https://raw.githubusercontent.com/limrun-inc/ios-preview-action/main/.github/cover.png)
+
 # iOS Preview on Simulator Links for Pull Requests
 
 GitHub Action that builds iOS apps on a temporary [Limrun](https://limrun.com) Xcode instance and posts live preview links on pull requests where you can test your app
